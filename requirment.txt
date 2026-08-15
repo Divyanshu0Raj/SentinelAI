@@ -3,7 +3,7 @@ uvicorn
 streamlit
 requests
 pillow
-google-generativeai
+google-genai
 python-dotenv
 pandas
 numpy

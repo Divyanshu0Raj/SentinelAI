@@ -22,7 +22,12 @@ from PIL import Image, UnidentifiedImageError
 # CONSTANTS
 # =====================================================================
 
-API_URL = "http://127.0.0.1:8000/analyze"
+import os
+
+API_URL = os.getenv(
+    "BACKEND_URL",
+    "http://127.0.0.1:8000"
+) + "/analyze"
 REQUEST_TIMEOUT_SECONDS = 30
 
 FEATURE_ICONS: dict[str, str] = {

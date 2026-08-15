@@ -1,9 +1,25 @@
+from pathlib import Path
+
 import joblib
 import pandas as pd
+
 from config import FEATURE_COLUMNS
 
-pipeline = joblib.load("/home/divyanshu-singh/PycharmProjects/PythonProject/data_science_journey/SentinelAI/models/severity_pipeline.pkl")
 
+# ============================================================
+# MODEL PATH
+# ============================================================
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+
+MODEL_PATH = BASE_DIR / "models" / "severity_pipeline.pkl"
+
+pipeline = joblib.load(MODEL_PATH)
+
+
+# ============================================================
+# PREDICTION
+# ============================================================
 
 def predict_severity(feature_vector):
 
