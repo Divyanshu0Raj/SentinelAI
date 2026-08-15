@@ -1,26 +1,35 @@
 import json
+import time
+
 from PIL import Image
 from google import genai
 
-# backend/Services/vision_service.py
 from config import GEMINI_API_KEY
 
-# Create Gemini client (only once)
+
+# ============================================================
+# GEMINI CLIENT
+# ============================================================
+
 client = genai.Client(api_key=GEMINI_API_KEY)
 
 
-def analyze_image(image_path: str):
-    """
-    Sends an image to Gemini Vision and returns
-    a Python dictionary.
-    """
+# ============================================================
+# CONFIGURATION
+# ============================================================
 
-    try:
-        # Open image
-        image = Image.open(image_path)
+PRIMARY_MODEL = "gemini-3.6-flash"
 
-        # Prompt
-        prompt = """
+MAX_RETRIES = 3
+
+RETRY_DELAYS = [2, 4, 8]
+
+
+# ============================================================
+# PROMPT
+# ============================================================
+
+PROMPT = """
 You are an AI disaster analysis assistant.
 
 Analyze this disaster image carefully.
@@ -86,27 +95,97 @@ Do not use markdown.
 Do not explain anything.
 """
 
-        # Call Gemini
-        response = client.models.generate_content(
-            model="gemini-flash-latest",
-            contents=[
-                prompt,
-                image
-            ]
-        )
 
-        # Extract text
-        text = response.text.strip()
+# ============================================================
+# GEMINI VISION
+# ============================================================
 
-        # Remove markdown if Gemini accidentally returns it
-        text = text.replace("```json", "")
-        text = text.replace("```", "")
-        text = text.strip()
+def analyze_image(image_path: str):
 
-        # Convert JSON string to Python dictionary
-        result = json.loads(text)
+    try:
 
-        return result
+        image = Image.open(image_path)
+
+        last_error = None
+
+        # ----------------------------------------------------
+        # RETRY LOOP
+        # ----------------------------------------------------
+
+        for attempt in range(MAX_RETRIES):
+
+            try:
+
+                response = client.models.generate_content(
+                    model=PRIMARY_MODEL,
+                    contents=[
+                        PROMPT,
+                        image
+                    ]
+                )
+
+                text = response.text.strip()
+
+                # Remove accidental markdown fences
+                text = text.replace("```json", "")
+                text = text.replace("```", "")
+                text = text.strip()
+
+                result = json.loads(text)
+
+                return result
+
+            except Exception as e:
+
+                last_error = e
+
+                error_text = str(e)
+
+                # Retry only likely transient errors
+                is_transient = any(
+                    code in error_text
+                    for code in [
+                        "503",
+                        "UNAVAILABLE",
+                        "429",
+                        "RESOURCE_EXHAUSTED",
+                        "500",
+                        "502",
+                        "504",
+                        "DEADLINE_EXCEEDED"
+                    ]
+                )
+
+                if not is_transient:
+
+                    break
+
+                # Last attempt → don't wait
+                if attempt == MAX_RETRIES - 1:
+                    break
+
+                delay = RETRY_DELAYS[attempt]
+
+                print(
+                    f"Gemini temporary error "
+                    f"(attempt {attempt + 1}/{MAX_RETRIES}). "
+                    f"Retrying in {delay}s..."
+                )
+
+                time.sleep(delay)
+
+        # ----------------------------------------------------
+        # ALL RETRIES FAILED
+        # ----------------------------------------------------
+
+        return {
+            "status": "error",
+            "message": (
+                "Gemini Vision is temporarily unavailable. "
+                "Please try again in a moment."
+            ),
+            "details": str(last_error)
+        }
 
     except Exception as e:
 

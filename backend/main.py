@@ -21,32 +21,35 @@ def home():
 @app.post("/analyze")
 async def analyze(file: UploadFile = File(...)):
 
-    # Read uploaded image
     image_bytes = await file.read()
 
-    # Save & preprocess image
     image_result = process_image(
         filename=file.filename,
         image_bytes=image_bytes
     )
 
-    # Gemini Vision
     vision_result = analyze_image(
         image_result["processed_path"]
     )
 
-    # Feature Extraction
+    # Stop if Gemini Vision failed
+    if vision_result.get("status") == "error":
+        return {
+            "status": "error",
+            "vision_result": vision_result,
+            "prediction": None
+        }
+
     feature_vector = extract_features(
         vision_result
     )
 
-    # ML Prediction
     prediction = predict_severity(
         feature_vector
     )
 
     return {
+        "status": "success",
         "vision_result": vision_result,
         "prediction": prediction
     }
-
